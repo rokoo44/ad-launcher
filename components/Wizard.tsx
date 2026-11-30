@@ -238,7 +238,10 @@ function CreateApp({ next, back }: StepProps) {
           <>
             Open Meta for Developers and log in with your normal Facebook login.
             <span className="mt-2 block">
-              <Ext href="https://developers.facebook.com/apps/">Open Meta for Developers</Ext>
+              <Ext href="https://www.facebook.com/login.php?next=https%3A%2F%2Fdevelopers.facebook.com%2Fapps%2F">Open Meta for Developers</Ext>
+            </span>
+            <span className="mt-1.5 block text-xs text-muted">
+              It asks you to log in first if that browser isn’t logged in to Facebook.
             </span>
           </>,
           <>

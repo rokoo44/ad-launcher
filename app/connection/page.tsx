@@ -186,7 +186,7 @@ export default function ConnectionPage() {
           <ol className="space-y-5">
             <Step n={1} title="Create a Meta app">
               <p>
-                Open <Ext href="https://developers.facebook.com/apps/">developers.facebook.com/apps</Ext> and click{" "}
+                Open <Ext href="https://www.facebook.com/login.php?next=https%3A%2F%2Fdevelopers.facebook.com%2Fapps%2F">developers.facebook.com/apps</Ext> and click{" "}
                 <b>Create App</b>. Give it any name.
               </p>
               <p>
