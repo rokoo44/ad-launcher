@@ -72,7 +72,10 @@ export function groupMedia(items: MediaItem[]): MediaGroup[] {
   for (const item of items) {
     const key = `${item.kind}:${item.base}`;
     const g = map.get(key);
-    if (g) g.variants.push(item);
+    // One file per ratio: a second copy of the same ratio adds nothing to the ad.
+    if (g) {
+      if (!g.variants.some((v) => v.ratio === item.ratio)) g.variants.push(item);
+    }
     else map.set(key, { base: item.base, kind: item.kind, variants: [item] });
   }
   return [...map.values()];
