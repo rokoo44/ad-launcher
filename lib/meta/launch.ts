@@ -16,15 +16,30 @@ const minor = (amount: number, currency: string) =>
 const ctaType = (label: string) => label.trim().toUpperCase().replace(/\s+/g, "_");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** A video cannot go into a creative until Meta has processed it and made a thumbnail. */
+interface VideoInfo {
+  picture?: string;
+  status?: { video_status?: string };
+  thumbnails?: { data?: { uri: string; width?: number; is_preferred?: boolean }[] };
+}
+
+/**
+ * A video cannot go into a creative until Meta has processed it and made a cover image.
+ * `picture` is only 160 pixels wide, so the cover comes from the full-size thumbnails.
+ */
 async function videoThumbnail(videoId: string): Promise<string> {
   for (let i = 0; i < 60; i++) {
-    const v = await graph<{ picture?: string; status?: { video_status?: string } }>(videoId, {
-      params: { fields: "picture,status" },
+    const v = await graph<VideoInfo>(videoId, {
+      params: { fields: "picture,status,thumbnails{uri,width,is_preferred}" },
     });
     const state = v.status?.video_status;
     if (state === "error") throw new Error(`Meta could not process video ${videoId}.`);
-    if (state === "ready" && v.picture) return v.picture;
+    if (state === "ready") {
+      const full = v.thumbnails?.data ?? [];
+      const best = full.find((t) => t.is_preferred) ?? [...full].sort((x, y) => (y.width ?? 0) - (x.width ?? 0))[0];
+      // Thumbnails can lag a moment behind "ready"; wait a few rounds before settling for the small one.
+      if (best?.uri) return best.uri;
+      if (v.picture && i >= 4) return v.picture;
+    }
     await sleep(3000);
   }
   throw new Error(`Video ${videoId} was still processing after 3 minutes.`);
