@@ -93,7 +93,6 @@ export const ENHANCEMENTS: Record<"image" | "video", { key: string; label: strin
     { key: "enhance_cta", label: "Enhance CTA" },
     { key: "image_uncrop", label: "Expand image" },
     { key: "pac_relaxation", label: "Flex media" },
-    { key: "image_background_gen", label: "Generate backgrounds" },
     { key: "image_animation", label: "Image animation" },
     { key: "inline_comment", label: "Relevant comments" },
     { key: "reveal_details_over_time", label: "Reveal details over time" },

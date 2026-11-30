@@ -1,4 +1,4 @@
-import { graph } from "./graph";
+import { graph, MetaError } from "./graph";
 import {
   ENHANCEMENTS,
   type AssetRef,
@@ -39,49 +39,47 @@ const SHARED = {
 };
 const shared = (name: string) => ({ adlabels: [{ name }] });
 
-/** Which placements each ratio serves when one ad carries several. */
-function placementRules(assets: AssetRef[], labelKey: "image_label" | "video_label") {
+const VERTICAL = {
+  publisher_platforms: ["facebook", "instagram", "audience_network", "messenger"],
+  facebook_positions: ["story", "facebook_reels"],
+  instagram_positions: ["story", "reels", "ig_search", "profile_reels"],
+  messenger_positions: ["story"],
+  audience_network_positions: ["classic", "rewarded_video"],
+};
+const WIDE = { publisher_platforms: ["facebook"], facebook_positions: ["instream_video", "search"] };
+const SQUARE = { publisher_platforms: ["facebook"], facebook_positions: ["right_hand_column", "marketplace"] };
+
+/**
+ * Which placements each ratio serves when one ad carries several. Meta allows one file per
+ * group of placements, so a second file aimed at the same group is left out.
+ */
+function route(assets: AssetRef[]): { asset: AssetRef; spec: object }[] {
   const order = ["4x5", "1x1", "16x9", "1.91x1"];
   const fallback =
     order.map((r) => assets.find((a) => a.ratio === r)).find(Boolean) ??
     assets.find((a) => a.ratio !== "9x16") ??
     assets[assets.length - 1];
-  const texts = {
+  const out: { asset: AssetRef; spec: object }[] = [];
+  for (const a of assets) {
+    if (a === fallback) continue;
+    const spec = a.ratio === "9x16" ? VERTICAL : a.ratio === "16x9" || a.ratio === "1.91x1" ? WIDE : SQUARE;
+    if (!out.some((o) => o.spec === spec)) out.push({ asset: a, spec });
+  }
+  // The rule with an empty spec catches every placement the others don't name.
+  out.push({ asset: fallback, spec: {} });
+  return out;
+}
+
+function placementRules(routes: { spec: object }[], labelKey: "image_label" | "video_label") {
+  return routes.map((r, i) => ({
+    priority: i + 1,
+    customization_spec: r.spec,
+    [labelKey]: { name: `asset_${i}` },
     body_label: { name: SHARED.body },
     title_label: { name: SHARED.title },
     description_label: { name: SHARED.description },
     link_url_label: { name: SHARED.link },
-  };
-  const rules: object[] = [];
-  const add = (spec: object, index: number) =>
-    rules.push({
-      priority: rules.length + 1,
-      customization_spec: spec,
-      [labelKey]: { name: `asset_${index}` },
-      ...texts,
-    });
-  assets.forEach((a, i) => {
-    if (a === fallback) return;
-    if (a.ratio === "9x16") {
-      add(
-        {
-          publisher_platforms: ["facebook", "instagram", "audience_network", "messenger"],
-          facebook_positions: ["story", "facebook_reels"],
-          instagram_positions: ["story", "reels", "ig_search", "profile_reels"],
-          messenger_positions: ["story"],
-          audience_network_positions: ["classic", "rewarded_video"],
-        },
-        i,
-      );
-    } else if (a.ratio === "16x9" || a.ratio === "1.91x1") {
-      add({ publisher_platforms: ["facebook"], facebook_positions: ["instream_video", "search"] }, i);
-    } else {
-      add({ publisher_platforms: ["facebook"], facebook_positions: ["right_hand_column", "marketplace"] }, i);
-    }
-  });
-  // The rule with an empty spec catches every placement the others don't name.
-  add({}, assets.indexOf(fallback));
-  return rules;
+  }));
 }
 
 /** Ad-level settings the new ads inherit from the template ad. */
@@ -124,17 +122,18 @@ export async function buildCreative(req: LaunchRequest, ad: LaunchAd, from: Temp
     for (const a of ad.assets) thumbs.set(a.videoId!, await videoThumbnail(a.videoId!));
   }
 
-  const simple = ad.assets.length === 1 && ad.headlines.length <= 1 && ad.primaryTexts.length <= 1;
-  if (simple) {
+  if (ad.assets.length === 1) {
+    // One file: an ordinary post. Several texts ride alongside it for Meta to rotate.
+    const flex = ad.headlines.length > 1 || ad.primaryTexts.length > 1;
     const asset = ad.assets[0];
     const action = cta === "NO_BUTTON" ? undefined : { type: cta, value: { link: req.url } };
     if (ad.kind === "image") {
       story.link_data = {
         image_hash: asset.hash,
         link: req.url,
-        message: ad.primaryTexts[0],
-        name: ad.headlines[0],
-        description: req.description,
+        message: flex ? undefined : ad.primaryTexts[0],
+        name: flex ? undefined : ad.headlines[0],
+        description: flex ? undefined : req.description,
         caption: req.displayUrl,
         call_to_action: action,
       };
@@ -142,40 +141,46 @@ export async function buildCreative(req: LaunchRequest, ad: LaunchAd, from: Temp
       story.video_data = {
         video_id: asset.videoId,
         image_url: thumbs.get(asset.videoId!),
-        message: ad.primaryTexts[0],
-        title: ad.headlines[0],
-        link_description: req.description,
+        message: flex ? undefined : ad.primaryTexts[0],
+        title: flex ? undefined : ad.headlines[0],
+        link_description: flex ? undefined : req.description,
         call_to_action: action ?? { type: "LEARN_MORE", value: { link: req.url } },
       };
     }
-    return { ...base, object_story_spec: story };
+    if (!flex) return { ...base, object_story_spec: story };
+    const texts: Record<string, unknown> = {
+      bodies: ad.primaryTexts.map((text) => ({ text })),
+      titles: ad.headlines.map((text) => ({ text })),
+      optimization_type: "DEGREES_OF_FREEDOM",
+    };
+    if (req.description) texts.descriptions = [{ text: req.description }];
+    return { ...base, object_story_spec: story, asset_feed_spec: texts };
   }
 
-  // Several ratios or several text options: one asset feed, Meta picks per placement.
-  const multi = ad.assets.length > 1;
-  const label = (i: number) => (multi ? { adlabels: [{ name: `asset_${i}` }] } : {});
+  // Several ratios: one asset feed, with a rule saying which placements each ratio serves.
+  const routes = route(ad.assets);
+  const label = (i: number) => ({ adlabels: [{ name: `asset_${i}` }] });
   // With placement rules, every text variation carries one shared label that each rule points at.
-  const tag = (name: string) => (multi ? shared(name) : {});
+  const tag = shared;
   const feed: Record<string, unknown> = {
     ad_formats: [ad.kind === "image" ? "SINGLE_IMAGE" : "SINGLE_VIDEO"],
     bodies: ad.primaryTexts.map((text) => ({ text, ...tag(SHARED.body) })),
     titles: ad.headlines.map((text) => ({ text, ...tag(SHARED.title) })),
     link_urls: [{ website_url: req.url, display_url: req.displayUrl || undefined, ...tag(SHARED.link) }],
     call_to_action_types: [cta],
-    optimization_type: multi ? "PLACEMENT" : "DEGREES_OF_FREEDOM",
+    optimization_type: "PLACEMENT",
   };
-  if (multi) feed.descriptions = [{ text: req.description ?? "", ...tag(SHARED.description) }];
-  else if (req.description) feed.descriptions = [{ text: req.description }];
+  feed.descriptions = [{ text: req.description ?? "", ...tag(SHARED.description) }];
   if (ad.kind === "image") {
-    feed.images = ad.assets.map((a, i) => ({ hash: a.hash, ...label(i) }));
-    if (multi) feed.asset_customization_rules = placementRules(ad.assets, "image_label");
+    feed.images = routes.map((r, i) => ({ hash: r.asset.hash, ...label(i) }));
+    feed.asset_customization_rules = placementRules(routes, "image_label");
   } else {
-    feed.videos = ad.assets.map((a, i) => ({
-      video_id: a.videoId,
-      thumbnail_url: thumbs.get(a.videoId!),
+    feed.videos = routes.map((r, i) => ({
+      video_id: r.asset.videoId,
+      thumbnail_url: thumbs.get(r.asset.videoId!),
       ...label(i),
     }));
-    if (multi) feed.asset_customization_rules = placementRules(ad.assets, "video_label");
+    feed.asset_customization_rules = placementRules(routes, "video_label");
   }
   return { ...base, object_story_spec: story, asset_feed_spec: feed };
 }
@@ -187,14 +192,32 @@ export async function* runLaunch(req: LaunchRequest): AsyncGenerator<RunLine> {
     adset_id: string;
     campaign_id: string;
     name: string;
+    campaign?: { daily_budget?: string; lifetime_budget?: string };
     creative?: { url_tags?: string; contextual_multi_ads?: { enroll_status?: string } };
   }>(req.templateAdId, {
-    params: { fields: "name,adset_id,campaign_id,creative{url_tags,contextual_multi_ads}" },
+    params: {
+      fields: "name,adset_id,campaign_id,campaign{daily_budget,lifetime_budget},creative{url_tags,contextual_multi_ads}",
+    },
   });
+  // A copied campaign keeps the template's kind of budget, so check before creating anything.
+  const tplDaily = Number(tpl.campaign?.daily_budget) > 0;
+  const tplLifetime = Number(tpl.campaign?.lifetime_budget) > 0;
+  let budget = req.budget;
+  if (budget && req.campaigns.some((c) => c.isNew)) {
+    if (!tplDaily && !tplLifetime) budget = undefined;
+    else if ((budget.type === "daily") !== tplDaily) {
+      throw new Error(
+        `The template campaign has a ${tplDaily ? "daily" : "lifetime"} budget and Meta won't let a copy switch. Set the budget to ${tplDaily ? "Daily" : "Lifetime"} and try again. Nothing was created.`,
+      );
+    }
+  }
   const from: TemplateAd = { urlTags: tpl.creative?.url_tags, multiAds: tpl.creative?.contextual_multi_ads };
   yield "Connected to Meta";
   yield `Copying settings from ad "${tpl.name}"`;
   if (from.urlTags) yield `  URL parameters: ${from.urlTags}`;
+  if (req.budget && !budget) {
+    yield "  The template campaign sets budgets on its ad sets, so the campaign budget you entered is not applied";
+  }
   let tplTargeting: Record<string, unknown> | undefined;
 
   const creatives = new Map<string, string>();
@@ -214,11 +237,8 @@ export async function* runLaunch(req: LaunchRequest): AsyncGenerator<RunLine> {
       });
       campaignId = copy.copied_campaign_id;
       const update: Record<string, unknown> = { name: c.name };
-      if (req.budget) {
-        update[req.budget.type === "daily" ? "daily_budget" : "lifetime_budget"] = minor(
-          req.budget.amount,
-          req.currency,
-        );
+      if (budget) {
+        update[budget.type === "daily" ? "daily_budget" : "lifetime_budget"] = minor(budget.amount, req.currency);
       }
       await graph(campaignId, { method: "POST", params: update });
       yield { text: `Created campaign: ${c.name}`, item: { type: "campaign", id: campaignId, name: c.name, isNew: true } };
@@ -240,25 +260,28 @@ export async function* runLaunch(req: LaunchRequest): AsyncGenerator<RunLine> {
           },
         });
         adSetId = copy.copied_adset_id;
+        // One edit only: Meta allows a single change to an ad set every 30 seconds.
         const update: Record<string, unknown> = { name: s.name };
         if (req.minSpend) update.daily_min_spend_target = minor(req.minSpend, req.currency);
         if (req.maxSpend) update.daily_spend_cap = minor(req.maxSpend, req.currency);
-        await graph(adSetId, { method: "POST", params: update });
         // Meta's copy can drop parts of the audience settings, so put the template's back.
-        try {
-          tplTargeting ??= (await graph<{ targeting: Record<string, unknown> }>(tpl.adset_id, {
-            params: { fields: "targeting" },
-          })).targeting;
-          const copied = await graph<{ targeting: Record<string, unknown> }>(adSetId, {
-            params: { fields: "targeting" },
-          });
-          if (stable(copied.targeting) !== stable(tplTargeting)) {
-            await graph(adSetId, { method: "POST", params: { targeting: tplTargeting } });
+        tplTargeting ??= (await graph<{ targeting: Record<string, unknown> }>(tpl.adset_id, {
+          params: { fields: "targeting" },
+        })).targeting;
+        const copied = await graph<{ targeting: Record<string, unknown> }>(adSetId, {
+          params: { fields: "targeting" },
+        });
+        if (stable(copied.targeting) !== stable(tplTargeting)) update.targeting = tplTargeting;
+        for (let attempt = 1; ; attempt++) {
+          try {
+            await graph(adSetId, { method: "POST", params: update });
+            break;
+          } catch (e) {
+            const throttled = e instanceof MetaError && e.code === 613;
+            if (!throttled || attempt >= 3) throw e;
+            yield `  Meta asked for a pause between ad set changes, waiting 30 seconds`;
+            await sleep(31000);
           }
-        } catch (e) {
-          yield `  Warning: could not match the template's audience settings exactly on "${s.name}": ${
-            e instanceof Error ? e.message : "unknown error"
-          }`;
         }
         yield {
           text: `  Created ad set: ${s.name}`,

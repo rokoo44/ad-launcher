@@ -48,7 +48,8 @@ codesign --force --deep -s - "$APP" >/dev/null 2>&1 || true
 echo "Built: $APP"
 
 # Put a copy in Applications so Spotlight and Launchpad can find it.
-if [ -w /Applications ]; then
+# Set AD_LAUNCHER_NO_INSTALL=1 to build without touching Applications.
+if [ -z "${AD_LAUNCHER_NO_INSTALL:-}" ] && [ -w /Applications ]; then
   rm -rf "/Applications/Ad Launcher.app"
   cp -R "$APP" /Applications/
   echo "Installed: /Applications/Ad Launcher.app"
