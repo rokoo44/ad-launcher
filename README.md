@@ -1,36 +1,40 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Ad Launcher
 
-## Getting Started
+Bulk-launch Meta ads from your own computer. Drop in creatives, copy the settings from an
+existing ad, and create the whole batch in one go.
 
-First, run the development server:
+Nothing is hosted. The app runs on your machine, only answers on your machine, and talks
+directly to Meta with an access token that you create and that stays in a local file.
+
+## What you need
+
+- [Node.js](https://nodejs.org) 22 or newer
+- A Facebook login with access to the ad accounts you want to use
+
+## Run it
+
+```bash
+npm install
+```
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Then open http://localhost:3210.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Connect your ad accounts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The app starts on demo data. Open the **Connection** tab and follow the four steps there:
+create your own free Meta app, copy its App ID and App Secret, generate an access token, and
+paste all three in. It takes about five minutes and you only do it once.
 
-## Learn More
+Your details are saved in `.env.local` in this folder. Never share that file. It is ignored by
+git, but leave it out if you zip the folder for someone else.
 
-To learn more about Next.js, take a look at the following resources:
+## Good to know
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- New ads are created paused unless you untick "Create ads paused".
+- A real launch takes two clicks on the button, so you can't create ads by accident.
+- The access token lasts about 60 days and renews itself when you use the app. If you don't
+  open the app for two months, generate a new token on the Connection tab.

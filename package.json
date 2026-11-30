@@ -3,10 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -H 127.0.0.1 -p 3210",
     "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
+    "start": "next start -H 127.0.0.1 -p 3210",
+    "lint": "eslint",
+    "app": "next start -H 127.0.0.1 -p 3211",
+    "mac-app": "bash scripts/build-mac-app.sh"
   },
   "dependencies": {
     "next": "16.4.6",
