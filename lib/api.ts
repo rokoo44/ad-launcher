@@ -76,12 +76,34 @@ export async function streamRun(
 }
 
 /** Uploads one file to the ad account and returns Meta's reference to it. */
-export async function uploadMedia(account: string, file: File) {
+export async function uploadMedia(account: string, file: File, onProgress?: (fraction: number) => void) {
   const form = new FormData();
   form.set("account", account);
   form.set("file", file, file.name);
   const res = await fetch("/api/meta/upload", { method: "POST", body: form });
-  const json = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(json?.error ?? `Upload failed (${res.status})`);
-  return json as { hash?: string; videoId?: string };
+  if (!res.ok || !res.body) {
+    const json = await res.json().catch(() => null);
+    throw new Error(json?.error ?? `Upload failed (${res.status})`);
+  }
+  // The route streams progress lines, then one line with Meta's reference or an error.
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  let ref: { hash?: string; videoId?: string } | null = null;
+  for (;;) {
+    const { done, value } = await reader.read();
+    buf += dec.decode(value ?? new Uint8Array(), { stream: !done });
+    const lines = buf.split("\n");
+    buf = done ? "" : (lines.pop() ?? "");
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      const msg = JSON.parse(line) as { progress?: number; hash?: string; videoId?: string; error?: string };
+      if (msg.error) throw new Error(msg.error);
+      if (msg.progress !== undefined) onProgress?.(msg.progress);
+      if (msg.hash || msg.videoId) ref = { hash: msg.hash, videoId: msg.videoId };
+    }
+    if (done) break;
+  }
+  if (!ref) throw new Error("The upload stopped before Meta confirmed it. Try again.");
+  return ref;
 }

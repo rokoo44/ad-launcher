@@ -61,8 +61,11 @@ export async function graph<T = any>(path: string, opts: GraphOptions = {}): Pro
   let res: Response;
   try {
     res = await fetch(url, init);
-  } catch {
-    throw new MetaError("Could not reach Meta. Check your internet connection.", 502);
+  } catch (e) {
+    // Say what actually went wrong: a dropped connection and a timeout need different fixes.
+    const cause = (e as { cause?: { code?: string; message?: string } })?.cause;
+    const detail = cause?.code ?? cause?.message;
+    throw new MetaError(`The connection to Meta dropped${detail ? ` (${detail})` : ""}. Try again.`, 502);
   }
   const json = await res.json().catch(() => null);
   if (!res.ok || json?.error) {

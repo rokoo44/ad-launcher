@@ -8,6 +8,8 @@ type Ref = { hash?: string; videoId?: string };
 export interface UploadState {
   status: "ready" | "queued" | "uploading" | "done" | "error";
   error?: string;
+  /** 0 to 1 while a video is on its way. */
+  progress?: number;
 }
 
 const PARALLEL = 3;
@@ -36,7 +38,9 @@ function setMap(change: (m: Record<string, UploadState>) => Record<string, Uploa
 function run(key: string, acct: string, file: File) {
   active += 1;
   setMap((s) => ({ ...s, [key]: { status: "uploading" } }));
-  const job = uploadMedia(acct, file)
+  const job = uploadMedia(acct, file, (progress) =>
+    setMap((s) => ({ ...s, [key]: { status: "uploading", progress } })),
+  )
     .then((ref) => {
       setMap((s) => ({ ...s, [key]: { status: "done" } }));
       return ref;

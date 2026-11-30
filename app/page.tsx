@@ -67,7 +67,12 @@ function groupState(states: (UploadState | undefined)[]): UploadState | undefine
   if (!known.length) return undefined;
   const error = known.find((s) => s.status === "error");
   if (error) return error;
-  if (known.some((s) => s.status === "uploading")) return { status: "uploading" };
+  const moving = known.filter((s) => s.status === "uploading");
+  if (moving.length) {
+    // Average across the ratios, counting finished ones as complete.
+    const sum = known.reduce((n, s) => n + (s.status === "done" ? 1 : (s.progress ?? 0)), 0);
+    return { status: "uploading", progress: sum / known.length };
+  }
   if (known.some((s) => s.status === "queued")) return { status: "queued" };
   if (known.some((s) => s.status === "ready")) return { status: "ready" };
   return { status: "done" };
@@ -623,7 +628,13 @@ export default function UploaderPage() {
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line">
                   <div
                     className="h-full rounded-full bg-accent transition-[width] duration-500 ease-out"
-                    style={{ width: `${(uploaded / tracked.length) * 100}%` }}
+                    style={{
+                      width: `${
+                        (tracked.reduce((n, s) => n + (s.status === "done" ? 1 : (s.progress ?? 0)), 0) /
+                          tracked.length) *
+                        100
+                      }%`,
+                    }}
                   />
                 </div>
               </div>
@@ -663,7 +674,7 @@ export default function UploaderPage() {
                     </div>
                     {state?.status === "uploading" && (
                       <span className="flex shrink-0 items-center gap-1.5 text-xs text-accent">
-                        <Spinner /> Uploading
+                        <Spinner /> Uploading{state.progress ? ` ${Math.round(state.progress * 100)}%` : ""}
                       </span>
                     )}
                     {state?.status === "queued" && <span className="shrink-0 text-xs text-muted">Waiting</span>}
@@ -681,7 +692,14 @@ export default function UploaderPage() {
                     )}
                     {state?.status === "uploading" && (
                       <span className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 overflow-hidden">
-                        <span className="block h-full w-1/4 animate-slide rounded-full bg-accent motion-reduce:animate-none" />
+                        {state.progress ? (
+                          <span
+                            className="block h-full bg-accent transition-[width] duration-500 ease-out"
+                            style={{ width: `${state.progress * 100}%` }}
+                          />
+                        ) : (
+                          <span className="block h-full w-1/4 animate-slide rounded-full bg-accent motion-reduce:animate-none" />
+                        )}
                       </span>
                     )}
                     <Button
