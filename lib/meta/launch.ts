@@ -30,6 +30,15 @@ async function videoThumbnail(videoId: string): Promise<string> {
   throw new Error(`Video ${videoId} was still processing after 3 minutes.`);
 }
 
+// Labels shared by every text asset, so each placement rule can use all the variations.
+const SHARED = {
+  body: "body_default",
+  title: "title_default",
+  description: "description_default",
+  link: "link_url_default",
+};
+const shared = (name: string) => ({ adlabels: [{ name }] });
+
 /** Which placements each ratio serves when one ad carries several. */
 function placementRules(assets: AssetRef[], labelKey: "image_label" | "video_label") {
   const order = ["4x5", "1x1", "16x9", "1.91x1"];
@@ -37,25 +46,41 @@ function placementRules(assets: AssetRef[], labelKey: "image_label" | "video_lab
     order.map((r) => assets.find((a) => a.ratio === r)).find(Boolean) ??
     assets.find((a) => a.ratio !== "9x16") ??
     assets[assets.length - 1];
+  const texts = {
+    body_label: { name: SHARED.body },
+    title_label: { name: SHARED.title },
+    description_label: { name: SHARED.description },
+    link_url_label: { name: SHARED.link },
+  };
   const rules: object[] = [];
+  const add = (spec: object, index: number) =>
+    rules.push({
+      priority: rules.length + 1,
+      customization_spec: spec,
+      [labelKey]: { name: `asset_${index}` },
+      ...texts,
+    });
   assets.forEach((a, i) => {
     if (a === fallback) return;
-    let spec: object;
     if (a.ratio === "9x16") {
-      spec = {
-        publisher_platforms: ["facebook", "instagram"],
-        facebook_positions: ["story", "facebook_reels"],
-        instagram_positions: ["story", "reels"],
-      };
+      add(
+        {
+          publisher_platforms: ["facebook", "instagram", "audience_network", "messenger"],
+          facebook_positions: ["story", "facebook_reels"],
+          instagram_positions: ["story", "reels", "ig_search", "profile_reels"],
+          messenger_positions: ["story"],
+          audience_network_positions: ["classic", "rewarded_video"],
+        },
+        i,
+      );
     } else if (a.ratio === "16x9" || a.ratio === "1.91x1") {
-      spec = { publisher_platforms: ["facebook"], facebook_positions: ["instream_video", "search"] };
+      add({ publisher_platforms: ["facebook"], facebook_positions: ["instream_video", "search"] }, i);
     } else {
-      spec = { publisher_platforms: ["facebook"], facebook_positions: ["right_hand_column", "marketplace"] };
+      add({ publisher_platforms: ["facebook"], facebook_positions: ["right_hand_column", "marketplace"] }, i);
     }
-    rules.push({ customization_spec: spec, [labelKey]: { name: `asset_${i}` } });
   });
   // The rule with an empty spec catches every placement the others don't name.
-  rules.push({ customization_spec: {}, [labelKey]: { name: `asset_${assets.indexOf(fallback)}` } });
+  add({}, assets.indexOf(fallback));
   return rules;
 }
 
@@ -74,7 +99,7 @@ const stable = (v: unknown): string =>
         .join(",")}}`
     : JSON.stringify(v);
 
-async function buildCreative(req: LaunchRequest, ad: LaunchAd, from: TemplateAd) {
+export async function buildCreative(req: LaunchRequest, ad: LaunchAd, from: TemplateAd) {
   const cta = ctaType(req.cta);
   const story: Record<string, unknown> = { page_id: req.pageId };
   if (req.igId) story.instagram_user_id = req.igId;
@@ -129,15 +154,18 @@ async function buildCreative(req: LaunchRequest, ad: LaunchAd, from: TemplateAd)
   // Several ratios or several text options: one asset feed, Meta picks per placement.
   const multi = ad.assets.length > 1;
   const label = (i: number) => (multi ? { adlabels: [{ name: `asset_${i}` }] } : {});
+  // With placement rules, every text variation carries one shared label that each rule points at.
+  const tag = (name: string) => (multi ? shared(name) : {});
   const feed: Record<string, unknown> = {
     ad_formats: [ad.kind === "image" ? "SINGLE_IMAGE" : "SINGLE_VIDEO"],
-    bodies: ad.primaryTexts.map((text) => ({ text })),
-    titles: ad.headlines.map((text) => ({ text })),
-    link_urls: [{ website_url: req.url, display_url: req.displayUrl || undefined }],
+    bodies: ad.primaryTexts.map((text) => ({ text, ...tag(SHARED.body) })),
+    titles: ad.headlines.map((text) => ({ text, ...tag(SHARED.title) })),
+    link_urls: [{ website_url: req.url, display_url: req.displayUrl || undefined, ...tag(SHARED.link) }],
     call_to_action_types: [cta],
     optimization_type: multi ? "PLACEMENT" : "DEGREES_OF_FREEDOM",
   };
-  if (req.description) feed.descriptions = [{ text: req.description }];
+  if (multi) feed.descriptions = [{ text: req.description ?? "", ...tag(SHARED.description) }];
+  else if (req.description) feed.descriptions = [{ text: req.description }];
   if (ad.kind === "image") {
     feed.images = ad.assets.map((a, i) => ({ hash: a.hash, ...label(i) }));
     if (multi) feed.asset_customization_rules = placementRules(ad.assets, "image_label");
