@@ -166,6 +166,7 @@ function Summary({
   onRun,
   live,
   accountName,
+  wait,
   children,
 }: {
   plan: Plan;
@@ -175,6 +176,8 @@ function Summary({
   onRun: () => void;
   live: boolean;
   accountName: string;
+  /** Why the launch has to wait, when files are not in Meta yet. */
+  wait?: string;
   children: React.ReactNode;
 }) {
   const ready = plan.issues.length === 0;
@@ -263,7 +266,7 @@ function Summary({
         variant="primary"
         size="lg"
         className="w-full"
-        disabled={!ready || running}
+        disabled={!ready || running || Boolean(wait)}
         onClick={click}
       >
         {running
@@ -274,8 +277,10 @@ function Summary({
               ? `Click again to create ${count}`
               : `Create ${count}`}
       </Button>
-      <p className="text-center text-xs text-muted">
-        {live
+      <p className={`text-center text-xs ${wait ? "font-medium text-warn" : "text-muted"}`}>
+        {wait
+          ? wait
+          : live
           ? `Creates the ads in ${accountName} through the Meta API.`
           : "Meta isn’t connected, so this plays the launch without sending anything."}
       </p>
@@ -1168,6 +1173,15 @@ export default function UploaderPage() {
             onRun={launch}
             live={live}
             accountName={account.name}
+            wait={
+              uploading
+                ? `Uploading to Meta: ${uploaded} of ${tracked.length} files done. You can create the ads once they’re all in.`
+                : notSent
+                  ? `Press Upload to Meta first. ${notSent} file${notSent === 1 ? " hasn’t" : "s haven’t"} been uploaded.`
+                  : uploadErrors
+                    ? `${uploadErrors} file${uploadErrors === 1 ? "" : "s"} didn’t upload. Retry or remove ${uploadErrors === 1 ? "it" : "them"} first.`
+                    : undefined
+            }
           >
             {null}
           </Summary>
