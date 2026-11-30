@@ -288,6 +288,7 @@ export default function UploaderPage() {
   const [dragging, setDragging] = useState(false);
   const [rejected, setRejected] = useState<string[]>([]);
   const [presetName, setPresetName] = useState("");
+  const [presetNote, setPresetNote] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const run = useRun();
   const [results, setResults] = useState<RunItem[]>([]);
@@ -372,12 +373,20 @@ export default function UploaderPage() {
     list.map((f) => `${g}:${f.key}`),
   );
 
+  const flashPreset = (text: string) => {
+    setPresetNote(text);
+    setTimeout(() => setPresetNote(""), 3500);
+  };
   const savePreset = () => {
     const name = presetName.trim();
     if (!name) return;
-    setPresets((p) => [...p, { id: crypto.randomUUID(), name, build }]);
+    setPresets((p) => [...p.filter((x) => x.name !== name), { id: crypto.randomUUID(), name, build }]);
     setPresetName("");
+    flashPreset(`Saved “${name}”`);
   };
+  // The preset whose settings are on screen right now, if any.
+  const buildKey = JSON.stringify(build);
+  const activePreset = presets.find((p) => JSON.stringify(p.build) === buildKey);
 
   const record = (dryRun: boolean, failed = false) =>
     setActivity((a) => [
@@ -699,14 +708,16 @@ export default function UploaderPage() {
               presets.length > 0 && (
                 <select
                   aria-label="Load preset"
-                  value=""
+                  value={activePreset?.id ?? ""}
                   onChange={(e) => {
                     const p = presets.find((x) => x.id === e.target.value);
-                    if (p) setBuild(p.build);
+                    if (!p) return;
+                    setBuild(p.build);
+                    flashPreset(`Loaded “${p.name}”`);
                   }}
-                  className={`${inputCls} w-44!`}
+                  className={`${inputCls} w-52!`}
                 >
-                  <option value="">Load preset…</option>
+                  <option value="">{activePreset ? "Load preset…" : "Load preset… (none loaded)"}</option>
                   {presets.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
@@ -743,6 +754,15 @@ export default function UploaderPage() {
                   Delete presets
                 </Button>
               )}
+              {presetNote ? (
+                <span className="animate-rise text-sm font-medium text-accent motion-reduce:animate-none">
+                  ✓ {presetNote}
+                </span>
+              ) : activePreset ? (
+                <span className="text-sm text-muted">Using preset “{activePreset.name}”</span>
+              ) : presets.length > 0 ? (
+                <span className="text-sm text-muted">Changed since the last preset</span>
+              ) : null}
             </div>
           </Card>
 
