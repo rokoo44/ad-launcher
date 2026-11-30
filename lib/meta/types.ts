@@ -48,6 +48,15 @@ export interface DuplicateRequest {
   paused: boolean;
 }
 
+/** What the access token must be allowed to do. */
+export const NEEDED_PERMISSIONS = [
+  "ads_management",
+  "ads_read",
+  "pages_show_list",
+  "pages_read_engagement",
+  "business_management",
+];
+
 /** One thing a run created (or tried to), streamed back so the screen can list it. */
 export interface RunItem {
   type: "campaign" | "adset" | "ad";

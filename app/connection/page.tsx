@@ -100,7 +100,13 @@ export default function ConnectionPage() {
             </p>
           )}
           {s && !connected && s.reason === "missing" && (
-            <p className="text-sm">Not connected yet, so every screen is showing demo data. Follow the steps below.</p>
+            <p className="text-sm">
+              Not connected yet, so every screen is showing demo data.{" "}
+              <a href="/welcome" className="font-medium text-accent underline-offset-2 hover:underline">
+                Open the guided setup
+              </a>
+              , or follow the steps below.
+            </p>
           )}
           {s && !connected && s.reason === "error" && (
             <p className="text-sm text-danger">

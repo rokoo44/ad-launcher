@@ -13,21 +13,40 @@ directly to Meta with an access token that you create and that stays in a local 
 
 ## Run it
 
+Download this folder (the green **Code** button on GitHub, then **Download ZIP**, or `git clone`).
+Open Terminal in the folder and install it:
+
 ```bash
 npm install
 ```
+
+**On a Mac**, build the app once. It needs Apple's command line tools, which macOS offers to
+install the first time.
+
+```bash
+npm run mac-app
+```
+
+After that, open **Ad Launcher** from Applications like any other app. No Terminal needed again.
+
+**On Windows or Linux**, start it and open http://localhost:3210 in your browser:
 
 ```bash
 npm run dev
 ```
 
-Then open http://localhost:3210.
+## First run: the guided setup
 
-## Connect your ad accounts
+The first time Ad Launcher opens, it walks you through connecting your Meta ad accounts. There
+are four steps, each one shows you where to click on Meta's website, and it takes about ten
+minutes. You do it once.
 
-The app starts on demo data. Open the **Connection** tab and follow the four steps there:
-create your own free Meta app, copy its App ID and App Secret, generate an access token, and
-paste all three in. It takes about five minutes and you only do it once.
+1. Create your own free Meta app
+2. Switch it to Live
+3. Copy its App ID and App secret
+4. Generate an access token
+
+When it finishes you'll see your ad accounts listed, and the app is ready to upload.
 
 Your details are saved in `.env.local` in this folder. Never share that file. It is ignored by
 git, but leave it out if you zip the folder for someone else.

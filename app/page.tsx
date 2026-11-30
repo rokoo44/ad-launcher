@@ -504,7 +504,7 @@ export default function UploaderPage() {
       {demo && (
         <p className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-warn-soft px-4 py-3 text-sm text-warn">
           You’re looking at demo data, so nothing here reaches Meta yet.
-          <Link href="/connection" className="font-medium underline underline-offset-2">
+          <Link href="/welcome" className="font-medium underline underline-offset-2">
             Connect your ad accounts
           </Link>
         </p>
