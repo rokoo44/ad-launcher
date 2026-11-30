@@ -17,7 +17,7 @@ export default function Nav() {
   const status = useMetaStatus();
   const live = Boolean(status.data?.connected);
   // The guided setup is a screen of its own, with nothing else to click.
-  if (path === "/welcome") return null;
+  if (path.startsWith("/welcome")) return null;
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur">
       <div className="mx-auto flex h-14 w-full max-w-[1280px] items-center gap-6 px-4 sm:px-6">

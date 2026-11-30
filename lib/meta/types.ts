@@ -81,6 +81,8 @@ export interface MetaStatus {
   expiresAt?: string;
   /** True when the app ID and secret are saved, so the token renews itself. */
   autoRenew?: boolean;
+  /** True on the owner's machine, where the setup preview is offered. */
+  owner?: boolean;
 }
 
 /** Advantage+ creative features, by Ads Manager label. Keys are Meta's API names. */

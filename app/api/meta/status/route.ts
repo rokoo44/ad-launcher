@@ -27,6 +27,7 @@ export async function GET() {
       version,
       expiresAt,
       autoRenew,
+      owner: process.env.AD_LAUNCHER_OWNER === "1",
     } satisfies MetaStatus);
   } catch (e) {
     return Response.json({

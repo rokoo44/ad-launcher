@@ -162,10 +162,18 @@ export default function ConnectionPage() {
                   </ul>
                 )}
               </div>
-              <div>
+              <div className="flex flex-wrap items-center gap-3">
                 <Button variant="danger" disabled={busy} onClick={disconnect}>
                   Disconnect
                 </Button>
+                {s.owner && (
+                  <a
+                    href="/welcome/preview"
+                    className="inline-flex h-9 items-center rounded-md border border-line bg-surface px-3.5 text-sm font-medium hover:bg-sunken"
+                  >
+                    Preview the setup screens
+                  </a>
+                )}
               </div>
             </>
           )}

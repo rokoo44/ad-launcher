@@ -12,7 +12,7 @@ export default function FirstRun() {
   const fresh = status.data?.connected === false && status.data.reason === "missing";
 
   useEffect(() => {
-    if (!fresh || path === "/welcome") return;
+    if (!fresh || path.startsWith("/welcome")) return;
     let skipped = false;
     try {
       skipped = window.sessionStorage.getItem("welcome.skip") === "1";
